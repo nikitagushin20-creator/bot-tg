@@ -1,0 +1,1221 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Склад и Закупки — Telegram Mini App</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+          colors: {
+            tg: {
+              bg: 'var(--tg-theme-bg-color, #f4f4f5)',
+              secondary: 'var(--tg-theme-secondary-bg-color, #ffffff)',
+              text: 'var(--tg-theme-text-color, #18181b)',
+              hint: 'var(--tg-theme-hint-color, #71717a)',
+              link: 'var(--tg-theme-link-color, #2563eb)',
+              button: 'var(--tg-theme-button-color, #2563eb)',
+              buttonText: 'var(--tg-theme-button-text-color, #ffffff)',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    :root {
+      --tg-theme-bg-color: #f3f4f6;
+      --tg-theme-secondary-bg-color: #ffffff;
+      --tg-theme-text-color: #111827;
+      --tg-theme-hint-color: #6b7280;
+      --tg-theme-button-color: #2481cc;
+      --tg-theme-button-text-color: #ffffff;
+    }
+    .dark {
+      --tg-theme-bg-color: #18181b;
+      --tg-theme-secondary-bg-color: #27272a;
+      --tg-theme-text-color: #f4f4f5;
+      --tg-theme-hint-color: #a1a1aa;
+      --tg-theme-button-color: #3b82f6;
+      --tg-theme-button-text-color: #ffffff;
+    }
+    body {
+      background-color: var(--tg-theme-bg-color);
+      color: var(--tg-theme-text-color);
+      font-family: 'Inter', sans-serif;
+      -webkit-tap-highlight-color: transparent;
+      overscroll-behavior-y: none;
+    }
+    .card {
+      background-color: var(--tg-theme-secondary-bg-color);
+    }
+    .btn-primary {
+      background-color: var(--tg-theme-button-color);
+      color: var(--tg-theme-button-text-color);
+    }
+    /* Custom scrollbar */
+    ::-webkit-scrollbar {
+      width: 4px;
+      height: 4px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(156, 163, 175, 0.4);
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body class="min-h-screen pb-24 transition-colors duration-200">
+
+  <!-- Top Header -->
+  <header class="sticky top-0 z-30 card border-b border-gray-200/60 dark:border-zinc-700/60 px-4 py-3 flex items-center justify-between shadow-sm">
+    <div class="flex items-center gap-2.5">
+      <div class="w-9 h-9 rounded-xl bg-blue-500/15 text-blue-600 dark:text-blue-400 flex items-center justify-center font-bold text-lg">
+        📦
+      </div>
+      <div>
+        <h1 class="font-bold text-base leading-tight">Склад-Бот</h1>
+        <p class="text-xs text-gray-500 dark:text-zinc-400" id="header-subtitle">(список) и закупки</p>
+      </div>
+    </div>
+    <div class="flex items-center gap-2">
+      <button onclick="toggleTheme()" class="p-2 rounded-xl bg-gray-100 dark:bg-zinc-800 text-gray-600 dark:text-zinc-300 hover:opacity-80 transition" title="Сменить тему">
+        <span id="theme-icon">🌙</span>
+      </button>
+      <button onclick="resetDemoData()" class="text-xs px-2.5 py-1.5 rounded-xl bg-gray-100 dark:bg-zinc-800 text-gray-600 dark:text-zinc-300 font-medium hover:opacity-80 transition">
+        Сброс БД
+      </button>
+    </div>
+  </header>
+
+  <!-- Toast Notification -->
+  <div id="toast-container" class="fixed top-16 left-4 right-4 z-50 pointer-events-none flex flex-col gap-2 items-center"></div>
+
+  <!-- Main Content -->
+  <main class="max-w-lg mx-auto px-3.5 pt-4 space-y-4">
+
+    <!-- ========================================================= -->
+    <!-- TAB 1: 📋 (список) — Расчет закупки                      -->
+    <!-- ========================================================= -->
+    <section id="tab-list" class="space-y-4">
+      
+      <!-- Step 1: Add Event to Calculation -->
+      <div class="card rounded-2xl p-4 shadow-sm border border-gray-200/50 dark:border-zinc-700/50 space-y-3.5">
+        <div class="flex items-center justify-between">
+          <h2 class="font-semibold text-sm uppercase tracking-wider text-gray-500 dark:text-zinc-400">1. Добавить мероприятие в (список)</h2>
+          <span class="text-xs px-2 py-0.5 rounded-full bg-blue-100 dark:bg-blue-900/40 text-blue-700 dark:text-blue-300 font-medium">Шаг 1</span>
+        </div>
+
+        <!-- Game Select -->
+        <div>
+          <label class="block text-xs font-medium text-gray-500 dark:text-zinc-400 mb-1.5">Выберите игру:</label>
+          <div id="event-game-pills" class="flex flex-wrap gap-2"></div>
+        </div>
+
+        <!-- People Brackets -->
+        <div class="space-y-2.5 pt-1">
+          <label class="block text-xs font-medium text-gray-500 dark:text-zinc-400">Количество людей (вилки):</label>
+          
+          <!-- Bracket 1: до 14 -->
+          <div class="p-2.5 rounded-xl bg-gray-50 dark:bg-zinc-800/70 border border-gray-200/60 dark:border-zinc-700/60">
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="text-xs font-semibold text-emerald-600 dark:text-emerald-400">1. до 14 человек</span>
+              <span class="text-[11px] text-gray-400">Базовое меню</span>
+            </div>
+            <div class="grid grid-cols-4 gap-1.5">
+              <button type="button" onclick="selectPeople(8)" data-people="8" class="people-btn py-2 rounded-lg text-sm font-semibold bg-white dark:bg-zinc-700 border border-gray-200 dark:border-zinc-600 hover:border-blue-500 transition">8</button>
+              <button type="button" onclick="selectPeople(10)" data-people="10" class="people-btn py-2 rounded-lg text-sm font-semibold bg-white dark:bg-zinc-700 border border-gray-200 dark:border-zinc-600 hover:border-blue-500 transition">10</button>
+              <button type="button" onclick="selectPeople(12)" data-people="12" class="people-btn py-2 rounded-lg text-sm font-semibold bg-white dark:bg-zinc-700 border border-gray-200 dark:border-zinc-600 hover:border-blue-500 transition">12</button>
+              <button type="button" onclick="selectPeople(14)" data-people="14" class="people-btn py-2 rounded-lg text-sm font-semibold bg-white dark:bg-zinc-700 border border-gray-200 dark:border-zinc-600 hover:border-blue-500 transition">14</button>
+            </div>
+          </div>
+
+          <!-- Bracket 2: 15 - 20 -->
+          <div class="p-2.5 rounded-xl bg-gray-50 dark:bg-zinc-800/70 border border-gray-200/60 dark:border-zinc-700/60">
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="text-xs font-semibold text-amber-600 dark:text-amber-400">2. 15 – 20 человек</span>
+              <span class="text-[11px] text-gray-400">+ Пирожное картошка</span>
+            </div>
+            <div class="grid grid-cols-4 gap-1.5">
+              <button type="button" onclick="selectPeople(15)" data-people="15" class="people-btn py-2 rounded-lg text-sm font-semibold bg-white dark:bg-zinc-700 border border-gray-200 dark:border-zinc-600 hover:border-blue-500 transition">15</button>
+              <button type="button" onclick="selectPeople(16)" data-people="16" class="people-btn py-2 rounded-lg text-sm font-semibold bg-white dark:bg-zinc-700 border border-gray-200 dark:border-zinc-600 hover:border-blue-500 transition">16</button>
+              <button type="button" onclick="selectPeople(18)" data-people="18" class="people-btn py-2 rounded-lg text-sm font-semibold bg-white dark:bg-zinc-700 border border-gray-200 dark:border-zinc-600 hover:border-blue-500 transition">18</button>
+              <button type="button" onclick="selectPeople(20)" data-people="20" class="people-btn py-2 rounded-lg text-sm font-semibold bg-white dark:bg-zinc-700 border border-gray-200 dark:border-zinc-600 hover:border-blue-500 transition">20</button>
+            </div>
+          </div>
+
+          <!-- Bracket 3: свыше 20 -->
+          <div class="p-2.5 rounded-xl bg-gray-50 dark:bg-zinc-800/70 border border-gray-200/60 dark:border-zinc-700/60">
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="text-xs font-semibold text-rose-600 dark:text-rose-400">3. свыше 20 человек</span>
+              <span class="text-[11px] text-gray-400">Расчет по вилке 15–20</span>
+            </div>
+            <div class="flex gap-2">
+              <button type="button" onclick="selectPeople(25)" data-people="25" class="people-btn px-3 py-2 rounded-lg text-xs font-semibold bg-white dark:bg-zinc-700 border border-gray-200 dark:border-zinc-600 hover:border-blue-500 transition shrink-0">
+                Свыше 20 (25)
+              </button>
+              <input type="number" id="custom-people-input" min="1" max="200" placeholder="Своё число..." oninput="onCustomPeopleInput(this.value)"
+                class="w-full px-3 py-2 rounded-lg text-sm bg-white dark:bg-zinc-700 border border-gray-200 dark:border-zinc-600 focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            </div>
+          </div>
+        </div>
+
+        <!-- Warning for > 20 -->
+        <div id="over20-warning" class="hidden p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-300 text-xs flex items-start gap-2">
+          <span>⚠️</span>
+          <span>Свыше 20 человек — расчет рецептуры ведется по верхней вилке <b>15–20</b> (порционные позиции, например молоко в какао, умножаются на точное число гостей).</span>
+        </div>
+
+        <button onclick="addEventToList()" class="w-full py-3 rounded-xl btn-primary font-semibold text-sm shadow-sm active:scale-[0.99] transition flex items-center justify-center gap-2">
+          <span>➕ Добавить в (список)</span>
+        </button>
+      </div>
+
+      <!-- Active Events in List -->
+      <div id="active-events-card" class="hidden card rounded-2xl p-4 shadow-sm border border-gray-200/50 dark:border-zinc-700/50 space-y-3">
+        <div class="flex items-center justify-between">
+          <h2 class="font-semibold text-sm">Выбранные мероприятия</h2>
+          <button onclick="clearEventsList()" class="text-xs text-rose-500 hover:underline font-medium">Очистить всё</button>
+        </div>
+        <div id="active-events-container" class="space-y-2"></div>
+      </div>
+
+      <!-- Substitutions (Allergies) -->
+      <div id="substitutions-card" class="hidden card rounded-2xl p-4 shadow-sm border border-gray-200/50 dark:border-zinc-700/50 space-y-3">
+        <div class="flex items-center justify-between">
+          <div>
+            <h2 class="font-semibold text-sm">Замены продуктов (аллергия)</h2>
+            <p class="text-xs text-gray-500 dark:text-zinc-400">Например: фарш → курица</p>
+          </div>
+          <button onclick="toggleSubForm()" class="text-xs px-2.5 py-1.5 rounded-lg bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 font-semibold">
+            + Замена
+          </button>
+        </div>
+
+        <div id="sub-form" class="hidden p-3 rounded-xl bg-gray-50 dark:bg-zinc-800/80 space-y-2.5 border border-gray-200/60 dark:border-zinc-700">
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="block text-[11px] text-gray-500 mb-1">Что меняем:</label>
+              <select id="sub-orig-select" class="w-full px-2.5 py-2 rounded-lg text-xs bg-white dark:bg-zinc-700 border border-gray-200 dark:border-zinc-600"></select>
+            </div>
+            <div>
+              <label class="block text-[11px] text-gray-500 mb-1">На что (название):</label>
+              <input type="text" id="sub-repl-input" placeholder="Напр. курица" class="w-full px-2.5 py-2 rounded-lg text-xs bg-white dark:bg-zinc-700 border border-gray-200 dark:border-zinc-600" />
+            </div>
+          </div>
+          <div class="flex gap-2">
+            <select id="sub-repl-unit" class="px-2.5 py-2 rounded-lg text-xs bg-white dark:bg-zinc-700 border border-gray-200 dark:border-zinc-600">
+              <option value="пач.">пач.</option>
+              <option value="шт">шт</option>
+              <option value="г">г</option>
+              <option value="мл">мл</option>
+              <option value="бан.">бан.</option>
+            </select>
+            <button onclick="addSubstitutionUI()" class="flex-1 py-2 rounded-lg btn-primary text-xs font-semibold">Применить замену</button>
+          </div>
+        </div>
+
+        <div id="active-subs-list" class="space-y-1.5"></div>
+      </div>
+
+      <!-- Shopping List Output -->
+      <div id="shopping-result-card" class="hidden card rounded-2xl p-4 shadow-sm border border-gray-200/50 dark:border-zinc-700/50 space-y-3.5">
+        <div class="flex items-center justify-between">
+          <div>
+            <h2 class="font-bold text-base">🛒 Надо докупить</h2>
+            <p class="text-xs text-gray-500 dark:text-zinc-400">С учетом остатков на складе и правил округления</p>
+          </div>
+          <button onclick="copyShoppingList()" class="px-3 py-1.5 rounded-xl bg-gray-100 dark:bg-zinc-800 text-xs font-semibold hover:opacity-80 transition flex items-center gap-1">
+            <span>📋</span> Копировать
+          </button>
+        </div>
+
+        <div id="shopping-items-list" class="divide-y divide-gray-100 dark:divide-zinc-800"></div>
+
+        <!-- Action Buttons -->
+        <div class="pt-2 flex flex-col gap-2">
+          <button onclick="completeEventsAndDeduct()" class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm shadow-sm active:scale-[0.99] transition flex items-center justify-center gap-2">
+            <span>✅ Прошло мероприятие (списать со склада)</span>
+          </button>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- TAB 2: 📊 Склад                                           -->
+    <!-- ========================================================= -->
+    <section id="tab-stock" class="hidden space-y-4">
+      
+      <!-- Quick Stock Operation -->
+      <div class="card rounded-2xl p-4 shadow-sm border border-gray-200/50 dark:border-zinc-700/50 space-y-3">
+        <div class="flex rounded-xl bg-gray-100 dark:bg-zinc-800 p-1">
+          <button id="stock-mode-in" onclick="setStockMode('in')" class="flex-1 py-2 rounded-lg text-xs font-semibold bg-white dark:bg-zinc-700 shadow-sm transition">
+            📥 Внести на склад
+          </button>
+          <button id="stock-mode-out" onclick="setStockMode('out')" class="flex-1 py-2 rounded-lg text-xs font-semibold text-gray-500 dark:text-zinc-400 transition">
+            📤 Списать со склада
+          </button>
+        </div>
+
+        <div class="space-y-2.5">
+          <div>
+            <label class="block text-xs text-gray-500 dark:text-zinc-400 mb-1">Продукт (выберите или введите новый):</label>
+            <input type="text" id="stock-product-input" list="products-datalist" placeholder="Например: масло растительное"
+              class="w-full px-3 py-2.5 rounded-xl text-sm bg-gray-50 dark:bg-zinc-800 border border-gray-200 dark:border-zinc-700 focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            <datalist id="products-datalist"></datalist>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="block text-xs text-gray-500 dark:text-zinc-400 mb-1">Количество:</label>
+              <input type="number" id="stock-amount-input" step="any" min="0" placeholder="Например: 1.5"
+                class="w-full px-3 py-2.5 rounded-xl text-sm bg-gray-50 dark:bg-zinc-800 border border-gray-200 dark:border-zinc-700 focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            </div>
+            <div>
+              <label class="block text-xs text-gray-500 dark:text-zinc-400 mb-1">Единица:</label>
+              <select id="stock-unit-select" class="w-full px-3 py-2.5 rounded-xl text-sm bg-gray-50 dark:bg-zinc-800 border border-gray-200 dark:border-zinc-700 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                <option value="">Авто (базовая)</option>
+                <option value="л">л (литры)</option>
+                <option value="мл">мл</option>
+                <option value="кг">кг</option>
+                <option value="г">г</option>
+                <option value="шт">шт</option>
+                <option value="пач.">пач.</option>
+                <option value="бан.">бан.</option>
+                <option value="пак.">пак.</option>
+              </select>
+            </div>
+          </div>
+
+          <button onclick="submitStockOperation()" id="stock-submit-btn" class="w-full py-3 rounded-xl btn-primary font-semibold text-sm shadow-sm active:scale-[0.99] transition">
+            📥 Внести на склад
+          </button>
+        </div>
+      </div>
+
+      <!-- Current Stock List -->
+      <div class="card rounded-2xl p-4 shadow-sm border border-gray-200/50 dark:border-zinc-700/50 space-y-3">
+        <div class="flex items-center justify-between">
+          <div>
+            <h2 class="font-bold text-base">📦 Остатки на складе</h2>
+            <p class="text-xs text-gray-500 dark:text-zinc-400" id="stock-count-label">Загрузка...</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <label class="flex items-center gap-1.5 text-xs text-gray-500 cursor-pointer">
+              <input type="checkbox" id="show-zero-stock" onchange="renderStockList()" class="rounded text-blue-600" />
+              <span>Показать нули</span>
+            </label>
+          </div>
+        </div>
+
+        <input type="text" id="stock-search" oninput="renderStockList()" placeholder="🔍 Поиск по складу..."
+          class="w-full px-3 py-2 rounded-xl text-xs bg-gray-50 dark:bg-zinc-800 border border-gray-200 dark:border-zinc-700 focus:outline-none" />
+
+        <div id="stock-items-container" class="divide-y divide-gray-100 dark:divide-zinc-800"></div>
+
+        <div class="pt-2">
+          <button onclick="clearAllStock()" class="w-full py-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-900 text-xs font-semibold hover:opacity-80 transition">
+            📤 Списать всё со склада
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- TAB 3: 🎮 Игры и рецепты                                  -->
+    <!-- ========================================================= -->
+    <section id="tab-games" class="hidden space-y-4">
+      
+      <!-- Add New Game Card -->
+      <div class="card rounded-2xl p-4 shadow-sm border border-gray-200/50 dark:border-zinc-700/50 space-y-3">
+        <div class="flex items-center justify-between">
+          <h2 class="font-bold text-base">🎮 Игры и рецептура</h2>
+          <button onclick="toggleNewGameForm()" class="px-3 py-1.5 rounded-xl btn-primary text-xs font-semibold">
+            + Добавить игру
+          </button>
+        </div>
+
+        <!-- New Game Form -->
+        <div id="new-game-form" class="hidden p-3.5 rounded-xl bg-gray-50 dark:bg-zinc-800/80 border border-gray-200/70 dark:border-zinc-700 space-y-3">
+          <h3 class="font-semibold text-sm">Новая игра</h3>
+          <div>
+            <label class="block text-xs text-gray-500 mb-1">Название игры:</label>
+            <input type="text" id="new-game-name" placeholder="Например: Мафия" class="w-full px-3 py-2 rounded-xl text-sm bg-white dark:bg-zinc-700 border border-gray-200 dark:border-zinc-600" />
+          </div>
+          <div>
+            <label class="block text-xs text-gray-500 mb-1">Название блюда:</label>
+            <input type="text" id="new-dish-name" placeholder="Например: Бургеры" class="w-full px-3 py-2 rounded-xl text-sm bg-white dark:bg-zinc-700 border border-gray-200 dark:border-zinc-600" />
+          </div>
+          <div>
+            <label class="block text-xs text-gray-500 mb-1">Для какой вилки:</label>
+            <select id="new-dish-bracket" class="w-full px-3 py-2 rounded-xl text-sm bg-white dark:bg-zinc-700 border border-gray-200 dark:border-zinc-600">
+              <option value="both">Обе вилки (до 14 и 15–20)</option>
+              <option value="small">Только до 14 человек</option>
+              <option value="large">Только 15–20 человек</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs text-gray-500 mb-1">Ингредиенты (по одному на строку: название количество [ед]):</label>
+            <textarea id="new-dish-recipe" rows="4" placeholder="молоко 500мл&#10;яйца 4&#10;масло растительное 100мл"
+              class="w-full px-3 py-2 rounded-xl text-xs bg-white dark:bg-zinc-700 border border-gray-200 dark:border-zinc-600 font-mono"></textarea>
+          </div>
+          <div class="flex gap-2">
+            <button onclick="saveNewGame()" class="flex-1 py-2.5 rounded-xl btn-primary text-xs font-semibold">Сохранить игру</button>
+            <button onclick="toggleNewGameForm()" class="px-4 py-2.5 rounded-xl bg-gray-200 dark:bg-zinc-700 text-xs font-semibold">Отмена</button>
+          </div>
+        </div>
+
+        <!-- Games Accordion / Viewer -->
+        <div id="games-recipes-list" class="space-y-3"></div>
+      </div>
+
+      <!-- Rounding Rules Info Card -->
+      <div class="card rounded-2xl p-4 shadow-sm border border-gray-200/50 dark:border-zinc-700/50 space-y-2">
+        <h3 class="font-semibold text-sm flex items-center gap-1.5">📐 Правила округления при закупке</h3>
+        <ul class="text-xs text-gray-600 dark:text-zinc-300 space-y-1.5">
+          <li class="flex justify-between"><span>🛢️ Масло растительное:</span> <span class="font-semibold text-blue-600 dark:text-blue-400">шагом по 0,5 л (500 мл)</span></li>
+          <li class="flex justify-between"><span>🥚 Яйца:</span> <span class="font-medium">до десятков (10 шт)</span></li>
+          <li class="flex justify-between"><span>🌾 Мука:</span> <span class="font-medium">до 2 кг</span></li>
+          <li class="flex justify-between"><span>🍬 Сахар:</span> <span class="font-medium">до 1 кг</span></li>
+          <li class="flex justify-between"><span>🥛 Молоко / Дюшес:</span> <span class="font-medium">до 1 л (перевес ≤100 мл вниз)</span></li>
+          <li class="flex justify-between"><span>📦 Пачки / банки / штучные:</span> <span class="font-medium">до целых</span></li>
+        </ul>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Bottom Navigation Bar (Telegram Mini App style) -->
+  <nav class="fixed bottom-0 left-0 right-0 z-40 card border-t border-gray-200/70 dark:border-zinc-700/70 px-2 py-1.5 shadow-lg">
+    <div class="max-w-lg mx-auto grid grid-cols-3 gap-1">
+      <button onclick="switchTab('list')" id="nav-list" class="nav-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-blue-600 dark:text-blue-400 bg-blue-50/80 dark:bg-blue-950/40 transition">
+        <span class="text-lg leading-none mb-0.5">📋</span>
+        <span class="text-[11px] font-semibold">(список)</span>
+      </button>
+      <button onclick="switchTab('stock')" id="nav-stock" class="nav-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-gray-500 dark:text-zinc-400 hover:bg-gray-100/60 dark:hover:bg-zinc-800/60 transition">
+        <span class="text-lg leading-none mb-0.5">📊</span>
+        <span class="text-[11px] font-medium">Склад</span>
+      </button>
+      <button onclick="switchTab('games')" id="nav-games" class="nav-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-gray-500 dark:text-zinc-400 hover:bg-gray-100/60 dark:hover:bg-zinc-800/60 transition">
+        <span class="text-lg leading-none mb-0.5">🎮</span>
+        <span class="text-[11px] font-medium">Игры</span>
+      </button>
+    </div>
+  </nav>
+
+  <script>
+    // =========================================================================
+    // Инициализация Telegram WebApp API
+    // =========================================================================
+    const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+    if (tg) {
+      tg.ready();
+      tg.expand();
+      if (tg.colorScheme === 'dark') {
+        document.documentElement.classList.add('dark');
+        document.getElementById('theme-icon').textContent = '☀️';
+      }
+    }
+
+    function toggleTheme() {
+      const isDark = document.documentElement.classList.toggle('dark');
+      document.getElementById('theme-icon').textContent = isDark ? '☀️' : '🌙';
+    }
+
+    // =========================================================================
+    // Начальные данные (идентично базе Python-бота)
+    // =========================================================================
+    const INITIAL_PRODUCTS = [
+      { id: 1, name: "молоко", unit: "мл", stock: 1000, rounding: "liter", gram_per_unit: null },
+      { id: 2, name: "яйца", unit: "шт", stock: 10, rounding: "dozen", gram_per_unit: null },
+      { id: 3, name: "сахар", unit: "г", stock: 500, rounding: "kg", gram_per_unit: null },
+      { id: 4, name: "мука", unit: "г", stock: 1000, rounding: "flour", gram_per_unit: null },
+      { id: 5, name: "сгущенка", unit: "пач.", stock: 1, rounding: "pack", gram_per_unit: null },
+      { id: 6, name: "фарш", unit: "пач.", stock: 0, rounding: "pack", gram_per_unit: null },
+      { id: 7, name: "масло растительное", unit: "мл", stock: 200, rounding: "oil_05", gram_per_unit: null },
+      { id: 8, name: "печенье", unit: "пач.", stock: 0, rounding: "pack", gram_per_unit: null },
+      { id: 9, name: "масло сливочное", unit: "пач.", stock: 1, rounding: "pack", gram_per_unit: 200 },
+      { id: 10, name: "яблоки", unit: "шт", stock: 2, rounding: "piece", gram_per_unit: null },
+      { id: 11, name: "груши", unit: "шт", stock: 0, rounding: "piece", gram_per_unit: null },
+      { id: 12, name: "бананы", unit: "шт", stock: 0, rounding: "piece", gram_per_unit: null },
+      { id: 13, name: "апельсины", unit: "шт", stock: 0, rounding: "piece", gram_per_unit: null },
+      { id: 14, name: "картошка", unit: "шт", stock: 0, rounding: "piece", gram_per_unit: null },
+      { id: 15, name: "спагетти", unit: "пач.", stock: 0, rounding: "pack", gram_per_unit: null },
+      { id: 16, name: "помидоры", unit: "шт", stock: 0, rounding: "piece", gram_per_unit: null },
+      { id: 17, name: "морковь", unit: "шт", stock: 0, rounding: "piece", gram_per_unit: null },
+      { id: 18, name: "лук", unit: "шт", stock: 0, rounding: "piece", gram_per_unit: null },
+      { id: 19, name: "томатная паста", unit: "бан.", stock: 0, rounding: "pack", gram_per_unit: 380 },
+      { id: 20, name: "сыр", unit: "пач.", stock: 0, rounding: "pack", gram_per_unit: null },
+      { id: 21, name: "колбаса", unit: "пач.", stock: 0, rounding: "pack", gram_per_unit: null },
+      { id: 22, name: "майонез", unit: "пач.", stock: 0, rounding: "pack", gram_per_unit: null },
+      { id: 23, name: "рис", unit: "пак.", stock: 0, rounding: "pack", gram_per_unit: null },
+      { id: 24, name: "кукуруза", unit: "бан.", stock: 0, rounding: "pack", gram_per_unit: null },
+      { id: 25, name: "крабовые палочки", unit: "пач.", stock: 0, rounding: "pack", gram_per_unit: null },
+      { id: 26, name: "какао", unit: "пач.", stock: 0, rounding: "pack", gram_per_unit: null },
+      { id: 27, name: "маршмеллоу мини", unit: "пач.", stock: 0, rounding: "pack", gram_per_unit: null },
+      { id: 28, name: "фунчоза", unit: "шт", stock: 0, rounding: "pack", gram_per_unit: null },
+      { id: 29, name: "мороженое", unit: "пач.", stock: 0, rounding: "pack", gram_per_unit: null },
+      { id: 30, name: "вареная сгущенка", unit: "бан.", stock: 0, rounding: "pack", gram_per_unit: null },
+      { id: 31, name: "дюшес", unit: "мл", stock: 0, rounding: "liter", gram_per_unit: null },
+      { id: 32, name: "огурец", unit: "шт", stock: 0, rounding: "piece", gram_per_unit: null }
+    ];
+
+    const SMOOTHIE = [{ name: "яблоки", amount: 2 }, { name: "груши", amount: 2 }, { name: "бананы", amount: 2 }, { name: "апельсины", amount: 2 }];
+    const POTATO_CAKE = [{ name: "печенье", amount: 1 }, { name: "сгущенка", amount: 1 }, { name: "масло сливочное", amount: 0.125 }];
+    const BLINI = [{ name: "молоко", amount: 400 }, { name: "яйца", amount: 4 }, { name: "сахар", amount: 50 }, { name: "мука", amount: 400 }, { name: "сгущенка", amount: 0.5 }];
+    const PELMENI = [{ name: "яйца", amount: 2 }, { name: "масло растительное", amount: 50 }, { name: "мука", amount: 600 }, { name: "фарш", amount: 0.5 }];
+
+    const INITIAL_GAMES = [
+      {
+        id: 1, name: "АК",
+        small: [{ name: "Блины", recipe: BLINI }, { name: "Пельмени", recipe: PELMENI }, { name: "Смузи", recipe: SMOOTHIE }],
+        large: [{ name: "Блины", recipe: BLINI }, { name: "Пельмени", recipe: PELMENI }, { name: "Смузи", recipe: SMOOTHIE }, { name: "Пирожное картошка", recipe: POTATO_CAKE }]
+      },
+      {
+        id: 2, name: "БШ",
+        small: [
+          { name: "Драники", recipe: [{ name: "картошка", amount: 4 }, { name: "яйца", amount: 2 }, { name: "мука", amount: 80 }, { name: "масло растительное", amount: 100 }] },
+          { name: "Паста болоньеза", recipe: [{ name: "спагетти", amount: 0.25 }, { name: "фарш", amount: 0.5 }, { name: "помидоры", amount: 1 }, { name: "морковь", amount: 0.5 }, { name: "лук", amount: 0.5 }, { name: "томатная паста", amount: 0.8 }] },
+          { name: "Смузи", recipe: SMOOTHIE }
+        ],
+        large: [
+          { name: "Драники", recipe: [{ name: "картошка", amount: 4 }, { name: "яйца", amount: 2 }, { name: "мука", amount: 80 }, { name: "масло растительное", amount: 100 }] },
+          { name: "Паста болоньеза", recipe: [{ name: "спагетти", amount: 0.25 }, { name: "фарш", amount: 0.5 }, { name: "помидоры", amount: 1 }, { name: "морковь", amount: 0.5 }, { name: "лук", amount: 0.5 }, { name: "томатная паста", amount: 0.8 }] },
+          { name: "Смузи", recipe: SMOOTHIE },
+          { name: "Пирожное картошка", recipe: POTATO_CAKE }
+        ]
+      },
+      {
+        id: 3, name: "Пижама",
+        small: [
+          { name: "Пицца", recipe: [{ name: "молоко", amount: 120 }, { name: "помидоры", amount: 2 }, { name: "сыр", amount: 1 }, { name: "колбаса", amount: 1 }, { name: "майонез", amount: 0.8 }, { name: "томатная паста", amount: 0.8 }, { name: "яйца", amount: 2 }, { name: "масло растительное", amount: 30 }] },
+          { name: "Крабовый салат", recipe: [{ name: "рис", amount: 1 }, { name: "кукуруза", amount: 1 }, { name: "яйца", amount: 2 }, { name: "огурец", amount: 1 }, { name: "крабовые палочки", amount: 1 }, { name: "майонез", amount: 0.2 }] },
+          { name: "Какао", recipe: [{ name: "молоко", amount: 100, per_person: true }, { name: "какао", amount: 0.4 }, { name: "маршмеллоу мини", amount: 1 }] }
+        ],
+        large: [
+          { name: "Пицца", recipe: [{ name: "молоко", amount: 120 }, { name: "помидоры", amount: 2 }, { name: "сыр", amount: 1 }, { name: "колбаса", amount: 1 }, { name: "майонез", amount: 0.8 }, { name: "томатная паста", amount: 0.8 }, { name: "яйца", amount: 2 }, { name: "масло растительное", amount: 30 }] },
+          { name: "Крабовый салат", recipe: [{ name: "рис", amount: 1 }, { name: "кукуруза", amount: 1 }, { name: "яйца", amount: 2 }, { name: "огурец", amount: 1 }, { name: "крабовые палочки", amount: 1 }, { name: "майонез", amount: 0.2 }] },
+          { name: "Какао", recipe: [{ name: "молоко", amount: 100, per_person: true }, { name: "какао", amount: 0.4 }, { name: "маршмеллоу мини", amount: 1 }] },
+          { name: "Пирожное картошка", recipe: POTATO_CAKE }
+        ]
+      },
+      {
+        id: 4, name: "ГП",
+        small: [
+          { name: "Блины", recipe: BLINI },
+          { name: "Шарлотка", recipe: [{ name: "яблоки", amount: 4 }, { name: "мука", amount: 200 }, { name: "яйца", amount: 4 }, { name: "масло растительное", amount: 30 }] },
+          { name: "Сливочное пиво", recipe: [{ name: "дюшес", amount: 2000 }, { name: "мороженое", amount: 0.5 }, { name: "вареная сгущенка", amount: 1 }, { name: "молоко", amount: 150 }] }
+        ],
+        large: [
+          { name: "Блины", recipe: BLINI },
+          { name: "Шарлотка", recipe: [{ name: "яблоки", amount: 4 }, { name: "мука", amount: 200 }, { name: "яйца", amount: 4 }, { name: "масло растительное", amount: 30 }] },
+          { name: "Сливочное пиво", recipe: [{ name: "дюшес", amount: 2000 }, { name: "мороженое", amount: 0.5 }, { name: "вареная сгущенка", amount: 1 }, { name: "молоко", amount: 150 }] },
+          { name: "Пирожное картошка", recipe: POTATO_CAKE }
+        ]
+      },
+      {
+        id: 5, name: "ИК",
+        small: [
+          { name: "Печенье", recipe: [{ name: "мука", amount: 300 }, { name: "яйца", amount: 1 }, { name: "сахар", amount: 150 }, { name: "масло сливочное", amount: 0.75 }] },
+          { name: "Лапша", recipe: [{ name: "помидоры", amount: 1 }, { name: "фунчоза", amount: 2 }, { name: "томатная паста", amount: 80 / 380 }] },
+          { name: "Смузи", recipe: SMOOTHIE }
+        ],
+        large: [
+          { name: "Печенье", recipe: [{ name: "мука", amount: 300 }, { name: "яйца", amount: 1 }, { name: "сахар", amount: 150 }, { name: "масло сливочное", amount: 0.75 }] },
+          { name: "Лапша", recipe: [{ name: "помидоры", amount: 1 }, { name: "фунчоза", amount: 2 }, { name: "томатная паста", amount: 80 / 380 }] },
+          { name: "Смузи", recipe: SMOOTHIE },
+          { name: "Пирожное картошка", recipe: POTATO_CAKE }
+        ]
+      }
+    ];
+
+    // =========================================================================
+    // Состояние приложения (с сохранением в localStorage)
+    // =========================================================================
+    let state = {
+      products: JSON.parse(localStorage.getItem('wh_products')) || JSON.parse(JSON.stringify(INITIAL_PRODUCTS)),
+      games: JSON.parse(localStorage.getItem('wh_games')) || JSON.parse(JSON.stringify(INITIAL_GAMES)),
+      selectedGameId: 1,
+      selectedPeople: 12,
+      eventsList: [], // [{ uid, gameId, people }]
+      substitutions: {}, // { origName: replName }
+      stockMode: 'in'
+    };
+
+    function saveState() {
+      localStorage.setItem('wh_products', JSON.stringify(state.products));
+      localStorage.setItem('wh_games', JSON.stringify(state.games));
+    }
+
+    function resetDemoData() {
+      state.products = JSON.parse(JSON.stringify(INITIAL_PRODUCTS));
+      state.games = JSON.parse(JSON.stringify(INITIAL_GAMES));
+      state.eventsList = [];
+      state.substitutions = {};
+      saveState();
+      renderAll();
+      showToast('База данных сброшена к начальным значениям', 'info');
+    }
+
+    // =========================================================================
+    // Логика округлений и форматирования
+    // =========================================================================
+    function roundForPurchase(amount, rounding, productName = "") {
+      if (amount <= 0) return 0;
+      const eps = 1e-9;
+      // Правило 0.5 л (500 мл) для масла растительного
+      if (rounding === "oil_05" || rounding === "bottle" || productName.toLowerCase().includes("масло растительное")) {
+        return Math.ceil(amount / 500 - eps) * 500;
+      }
+      if (rounding === "dozen") return Math.ceil(amount / 10 - eps) * 10;
+      if (rounding === "pack") return Math.ceil(amount - eps);
+      if (rounding === "flour") return Math.ceil(amount / 2000 - eps) * 2000;
+      if (rounding === "kg") return Math.ceil(amount / 1000 - eps) * 1000;
+      if (rounding === "liter") {
+        const full = Math.floor(amount / 1000) * 1000;
+        const rem = amount - full;
+        if (full === 0) return 1000;
+        return rem <= 100 ? full : full + 1000;
+      }
+      if (rounding === "piece" || rounding === "whole") return Math.ceil(amount - eps);
+      return amount;
+    }
+
+    function roundingBadgeText(rounding, name = "") {
+      if (rounding === "oil_05" || rounding === "bottle" || name.includes("масло растительное")) return "шаг 0.5 л";
+      if (rounding === "dozen") return "десятками";
+      if (rounding === "flour") return "по 2 кг";
+      if (rounding === "kg") return "по 1 кг";
+      if (rounding === "liter") return "по 1 л (±100мл)";
+      if (rounding === "pack" || rounding === "piece") return "целыми";
+      return "";
+    }
+
+    function trimNumber(v) {
+      if (Math.abs(v - Math.round(v)) < 1e-9) return String(Math.round(v));
+      return v.toFixed(2).replace(/\.?0+$/, '');
+    }
+
+    function formatAmount(value, unit) {
+      if (unit === "мл") {
+        if (value >= 1000) return `${trimNumber(value / 1000)} л`;
+        return `${trimNumber(value)} мл`;
+      }
+      if (unit === "г") {
+        if (value >= 1000) return `${trimNumber(value / 1000)} кг`;
+        return `${trimNumber(value)} г`;
+      }
+      return `${trimNumber(value)} ${unit}`;
+    }
+
+    function toBaseAmount(value, unitWord, product) {
+      if (!unitWord) return value;
+      const u = unitWord.toLowerCase().trim();
+      const base = product.unit;
+      if (u === "л") return base === "мл" ? value * 1000 : value;
+      if (u === "мл") return value;
+      if (u === "кг") {
+        if (base === "г") return value * 1000;
+        if (product.gram_per_unit) return (value * 1000) / product.gram_per_unit;
+        return value * 1000;
+      }
+      if (u === "г") {
+        if (base === "г") return value;
+        if (product.gram_per_unit) return value / product.gram_per_unit;
+        return value;
+      }
+      return value;
+    }
+
+    function findOrCreateProduct(name, defaultUnit = "пач.") {
+      const norm = name.trim().toLowerCase();
+      let prod = state.products.find(p => p.name.toLowerCase() === norm);
+      if (!prod) {
+        let rounding = "pack";
+        let unit = defaultUnit;
+        if (norm.includes("масло растительное")) { rounding = "oil_05"; unit = "мл"; }
+        else if (norm.includes("яйц")) { rounding = "dozen"; unit = "шт"; }
+        else if (norm.includes("мук")) { rounding = "flour"; unit = "г"; }
+        else if (norm.includes("сахар")) { rounding = "kg"; unit = "г"; }
+        else if (norm.includes("молок") || norm.includes("дюшес")) { rounding = "liter"; unit = "мл"; }
+        else if (unit === "л") { unit = "мл"; rounding = "liter"; }
+        else if (unit === "кг") { unit = "г"; rounding = "kg"; }
+        else if (unit === "шт") { rounding = "piece"; }
+
+        prod = {
+          id: Date.now() + Math.floor(Math.random() * 1000),
+          name: norm,
+          unit: unit,
+          stock: 0,
+          rounding: rounding,
+          gram_per_unit: null
+        };
+        state.products.push(prod);
+        saveState();
+      }
+      return prod;
+    }
+
+    // =========================================================================
+    // Навигация и Уведомления
+    // =========================================================================
+    function switchTab(tab) {
+      ['list', 'stock', 'games'].forEach(t => {
+        document.getElementById(`tab-${t}`).classList.toggle('hidden', t !== tab);
+        const btn = document.getElementById(`nav-${t}`);
+        if (t === tab) {
+          btn.classList.add('text-blue-600', 'dark:text-blue-400', 'bg-blue-50/80', 'dark:bg-blue-950/40');
+          btn.classList.remove('text-gray-500', 'dark:text-zinc-400');
+        } else {
+          btn.classList.remove('text-blue-600', 'dark:text-blue-400', 'bg-blue-50/80', 'dark:bg-blue-950/40');
+          btn.classList.add('text-gray-500', 'dark:text-zinc-400');
+        }
+      });
+      const subtitles = {
+        list: '(список) и расчет закупок',
+        stock: 'Управление остатками склада',
+        games: 'Рецепты по вилкам и новые игры'
+      };
+      document.getElementById('header-subtitle').textContent = subtitles[tab];
+      renderAll();
+    }
+
+    function showToast(text, type = 'success') {
+      const container = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      const colors = {
+        success: 'bg-emerald-600 text-white',
+        error: 'bg-rose-600 text-white',
+        info: 'bg-zinc-800 text-white dark:bg-zinc-700'
+      };
+      el.className = `${colors[type] || colors.info} px-4 py-2.5 rounded-xl text-xs font-medium shadow-lg transition-all duration-300 transform translate-y-0 opacity-100 max-w-sm text-center`;
+      el.textContent = text;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.classList.add('opacity-0', '-translate-y-2');
+        setTimeout(() => el.remove(), 300);
+      }, 2800);
+    }
+
+    // =========================================================================
+    // Логика Вкладки 1: 📋 (список)
+    // =========================================================================
+    function renderEventGamePills() {
+      const container = document.getElementById('event-game-pills');
+      container.innerHTML = state.games.map(g => {
+        const active = g.id === state.selectedGameId;
+        return `<button type="button" onclick="selectGame(${g.id})"
+          class="px-3.5 py-2 rounded-xl text-xs font-semibold transition border ${
+            active
+              ? 'btn-primary border-transparent shadow-sm'
+              : 'bg-gray-50 dark:bg-zinc-800 border-gray-200 dark:border-zinc-700 hover:border-blue-400'
+          }">${g.name}</button>`;
+      }).join('');
+    }
+
+    function selectGame(id) {
+      state.selectedGameId = id;
+      renderEventGamePills();
+    }
+
+    function selectPeople(num) {
+      state.selectedPeople = num;
+      document.getElementById('custom-people-input').value = num > 20 && num !== 25 ? num : '';
+      updatePeopleButtonsUI();
+    }
+
+    function onCustomPeopleInput(val) {
+      const n = parseInt(val, 10);
+      if (!isNaN(n) && n > 0) {
+        state.selectedPeople = n;
+        updatePeopleButtonsUI();
+      }
+    }
+
+    function updatePeopleButtonsUI() {
+      document.querySelectorAll('.people-btn').forEach(btn => {
+        const val = parseInt(btn.dataset.people, 10);
+        if (val === state.selectedPeople) {
+          btn.classList.add('btn-primary', 'border-transparent');
+          btn.classList.remove('bg-white', 'dark:bg-zinc-700', 'border-gray-200', 'dark:border-zinc-600');
+        } else {
+          btn.classList.remove('btn-primary', 'border-transparent');
+          btn.classList.add('bg-white', 'dark:bg-zinc-700', 'border-gray-200', 'dark:border-zinc-600');
+        }
+      });
+      document.getElementById('over20-warning').classList.toggle('hidden', state.selectedPeople <= 20);
+    }
+
+    function addEventToList() {
+      const game = state.games.find(g => g.id === state.selectedGameId);
+      if (!game) return;
+      state.eventsList.push({
+        uid: Date.now() + Math.random(),
+        gameId: game.id,
+        people: state.selectedPeople
+      });
+      renderShoppingSection();
+      showToast(`Добавлено: ${game.name} (${state.selectedPeople} чел.)`);
+    }
+
+    function removeEventFromList(uid) {
+      state.eventsList = state.eventsList.filter(e => e.uid !== uid);
+      renderShoppingSection();
+    }
+
+    function clearEventsList() {
+      state.eventsList = [];
+      state.substitutions = {};
+      renderShoppingSection();
+    }
+
+    function toggleSubForm() {
+      const form = document.getElementById('sub-form');
+      form.classList.toggle('hidden');
+      if (!form.classList.contains('hidden')) {
+        const select = document.getElementById('sub-orig-select');
+        select.innerHTML = state.products
+          .slice()
+          .sort((a, b) => a.name.localeCompare(b.name))
+          .map(p => `<option value="${p.name}">${p.name}</option>`)
+          .join('');
+      }
+    }
+
+    function addSubstitutionUI() {
+      const orig = document.getElementById('sub-orig-select').value;
+      const replRaw = document.getElementById('sub-repl-input').value.trim().toLowerCase();
+      const replUnit = document.getElementById('sub-repl-unit').value;
+      if (!replRaw) {
+        showToast('Введите название продукта для замены', 'error');
+        return;
+      }
+      if (orig === replRaw) {
+        delete state.substitutions[orig];
+      } else {
+        findOrCreateProduct(replRaw, replUnit);
+        state.substitutions[orig] = replRaw;
+      }
+      document.getElementById('sub-repl-input').value = '';
+      document.getElementById('sub-form').classList.add('hidden');
+      renderShoppingSection();
+      showToast(`Замена применена: ${orig} → ${replRaw}`);
+    }
+
+    function removeSubstitution(orig) {
+      delete state.substitutions[orig];
+      renderShoppingSection();
+    }
+
+    function computeTotalNeeded() {
+      const needed = {}; // { productName: amount }
+      state.eventsList.forEach(ev => {
+        const game = state.games.find(g => g.id === ev.gameId);
+        if (!game) return;
+        const bracket = ev.people <= 14 ? 'small' : 'large';
+        const dishes = game[bracket] || [];
+        dishes.forEach(dish => {
+          dish.recipe.forEach(item => {
+            const mult = item.per_person ? ev.people : 1;
+            const amount = item.amount * mult;
+            const finalName = state.substitutions[item.name] || item.name;
+            needed[finalName] = (needed[finalName] || 0) + amount;
+          });
+        });
+      });
+      return needed;
+    }
+
+    function renderShoppingSection() {
+      const hasEvents = state.eventsList.length > 0;
+      document.getElementById('active-events-card').classList.toggle('hidden', !hasEvents);
+      document.getElementById('substitutions-card').classList.toggle('hidden', !hasEvents);
+      document.getElementById('shopping-result-card').classList.toggle('hidden', !hasEvents);
+
+      if (!hasEvents) return;
+
+      // Render active events
+      const evContainer = document.getElementById('active-events-container');
+      evContainer.innerHTML = state.eventsList.map(ev => {
+        const game = state.games.find(g => g.id === ev.gameId);
+        let bracketTag = 'до 14';
+        let badgeColor = 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300';
+        if (ev.people >= 15 && ev.people <= 20) {
+          bracketTag = '15–20';
+          badgeColor = 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300';
+        } else if (ev.people > 20) {
+          bracketTag = 'свыше 20 (по 15–20)';
+          badgeColor = 'bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300';
+        }
+        return `<div class="flex items-center justify-between p-2.5 rounded-xl bg-gray-50 dark:bg-zinc-800/80 border border-gray-200/50 dark:border-zinc-700/50">
+          <div class="flex items-center gap-2">
+            <span class="font-bold text-sm">${game ? game.name : 'Игра'}</span>
+            <span class="text-xs text-gray-500 dark:text-zinc-400">• ${ev.people} чел.</span>
+            <span class="text-[10px] px-2 py-0.5 rounded-full font-semibold ${badgeColor}">${bracketTag}</span>
+          </div>
+          <button onclick="removeEventFromList(${ev.uid})" class="text-gray-400 hover:text-rose-500 p-1 text-sm">✕</button>
+        </div>`;
+      }).join('');
+
+      // Render substitutions
+      const subsList = document.getElementById('active-subs-list');
+      const subEntries = Object.entries(state.substitutions);
+      subsList.innerHTML = subEntries.length === 0
+        ? `<p class="text-xs text-gray-400 italic">Замен нет</p>`
+        : subEntries.map(([orig, repl]) => `
+          <div class="flex items-center justify-between text-xs px-2.5 py-1.5 rounded-lg bg-blue-50/70 dark:bg-blue-950/30 text-blue-800 dark:text-blue-200">
+            <span>🔄 <b>${orig}</b> → <b>${repl}</b></span>
+            <button onclick="removeSubstitution('${orig}')" class="text-blue-500 hover:text-rose-500 font-bold">✕</button>
+          </div>
+        `).join('');
+
+      // Calculate shopping list
+      const neededMap = computeTotalNeeded();
+      const itemsContainer = document.getElementById('shopping-items-list');
+      const rows = [];
+
+      Object.entries(neededMap).forEach(([prodName, reqAmount]) => {
+        const product = findOrCreateProduct(prodName);
+        const deficit = reqAmount - product.stock;
+        const buyAmount = deficit > 1e-9 ? roundForPurchase(deficit, product.rounding, product.name) : 0;
+        const ruleText = roundingBadgeText(product.rounding, product.name);
+
+        rows.push({
+          product,
+          reqAmount,
+          deficit,
+          buyAmount,
+          ruleText
+        });
+      });
+
+      // Sort: items to buy first
+      rows.sort((a, b) => (b.buyAmount > 0 ? 1 : 0) - (a.buyAmount > 0 ? 1 : 0));
+
+      if (rows.length === 0) {
+        itemsContainer.innerHTML = `<p class="text-sm text-gray-500 py-3 text-center">Список ингредиентов пуст.</p>`;
+        return;
+      }
+
+      const needToBuyCount = rows.filter(r => r.buyAmount > 0).length;
+      let html = '';
+      if (needToBuyCount === 0) {
+        html += `<div class="p-3 my-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 text-xs font-medium text-center">
+          🎉 Ничего докупать не надо! Все продукты есть на складе.
+        </div>`;
+      }
+
+      html += rows.map(r => {
+        const isBuy = r.buyAmount > 0;
+        return `<div class="py-2.5 flex items-center justify-between gap-2">
+          <div class="min-w-0">
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <span class="font-semibold text-sm ${isBuy ? '' : 'text-gray-400 line-through'}">${r.product.name}</span>
+              ${isBuy && r.ruleText ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-gray-100 dark:bg-zinc-800 text-gray-500 dark:text-zinc-400">${r.ruleText}</span>` : ''}
+            </div>
+            <div class="text-[11px] text-gray-500 dark:text-zinc-400">
+              Надо: ${formatAmount(r.reqAmount, r.product.unit)} • На складе: ${formatAmount(r.product.stock, r.product.unit)}
+            </div>
+          </div>
+          <div class="text-right shrink-0">
+            ${isBuy
+              ? `<span class="inline-block px-2.5 py-1 rounded-lg bg-blue-600 text-white font-bold text-xs shadow-sm">+ ${formatAmount(r.buyAmount, r.product.unit)}</span>`
+              : `<span class="inline-block px-2 py-1 rounded-lg bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300 font-semibold text-xs">Есть ✓</span>`
+            }
+          </div>
+        </div>`;
+      }).join('');
+
+      itemsContainer.innerHTML = html;
+    }
+
+    function copyShoppingList() {
+      const neededMap = computeTotalNeeded();
+      const eventsHeader = state.eventsList.map(ev => {
+        const g = state.games.find(x => x.id === ev.gameId);
+        return `• ${g ? g.name : 'Игра'}, ${ev.people} чел.`;
+      }).join('\n');
+
+      const buyLines = [];
+      Object.entries(neededMap).forEach(([prodName, reqAmount]) => {
+        const product = findOrCreateProduct(prodName);
+        const deficit = reqAmount - product.stock;
+        if (deficit > 1e-9) {
+          const buy = roundForPurchase(deficit, product.rounding, product.name);
+          buyLines.push(`• ${product.name} — ${formatAmount(buy, product.unit)}`);
+        }
+      });
+
+      const text = `📋 (список)\nМероприятия:\n${eventsHeader}\n\n` +
+        (buyLines.length ? `Надо докупить:\n${buyLines.join('\n')}` : `Ничего докупать не надо, всё есть на складе.`);
+
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      document.body.appendChild(textarea);
+      textarea.select();
+      document.execCommand('copy');
+      document.body.removeChild(textarea);
+      showToast('Список скопирован в буфер обмена!');
+    }
+
+    function completeEventsAndDeduct() {
+      const neededMap = computeTotalNeeded();
+      let shortages = 0;
+      Object.entries(neededMap).forEach(([prodName, reqAmount]) => {
+        const product = findOrCreateProduct(prodName);
+        if (product.stock + 1e-9 < reqAmount) shortages++;
+        product.stock = Math.max(0, product.stock - reqAmount);
+      });
+      saveState();
+      state.eventsList = [];
+      state.substitutions = {};
+      renderAll();
+      if (shortages > 0) {
+        showToast(`Расход списан! (${shortages} поз. списано в ноль из-за нехватки)`, 'info');
+      } else {
+        showToast('Мероприятие проведено! Расход списан со склада.');
+      }
+    }
+
+    // =========================================================================
+    // Логика Вкладки 2: 📊 Склад
+    // =========================================================================
+    function setStockMode(mode) {
+      state.stockMode = mode;
+      const btnIn = document.getElementById('stock-mode-in');
+      const btnOut = document.getElementById('stock-mode-out');
+      const submitBtn = document.getElementById('stock-submit-btn');
+
+      if (mode === 'in') {
+        btnIn.classList.add('bg-white', 'dark:bg-zinc-700', 'shadow-sm');
+        btnIn.classList.remove('text-gray-500', 'dark:text-zinc-400');
+        btnOut.classList.remove('bg-white', 'dark:bg-zinc-700', 'shadow-sm');
+        btnOut.classList.add('text-gray-500', 'dark:text-zinc-400');
+        submitBtn.textContent = '📥 Внести на склад';
+        submitBtn.className = 'w-full py-3 rounded-xl btn-primary font-semibold text-sm shadow-sm active:scale-[0.99] transition';
+      } else {
+        btnOut.classList.add('bg-white', 'dark:bg-zinc-700', 'shadow-sm');
+        btnOut.classList.remove('text-gray-500', 'dark:text-zinc-400');
+        btnIn.classList.remove('bg-white', 'dark:bg-zinc-700', 'shadow-sm');
+        btnIn.classList.add('text-gray-500', 'dark:text-zinc-400');
+        submitBtn.textContent = '📤 Списать со склада';
+        submitBtn.className = 'w-full py-3 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-semibold text-sm shadow-sm active:scale-[0.99] transition';
+      }
+    }
+
+    function submitStockOperation() {
+      const nameInput = document.getElementById('stock-product-input');
+      const amountInput = document.getElementById('stock-amount-input');
+      const unitSelect = document.getElementById('stock-unit-select');
+
+      const name = nameInput.value.trim();
+      const val = parseFloat(amountInput.value);
+      const unitWord = unitSelect.value;
+
+      if (!name) {
+        showToast('Укажите название продукта', 'error');
+        return;
+      }
+      if (isNaN(val) || val <= 0) {
+        showToast('Введите корректное количество', 'error');
+        return;
+      }
+
+      const product = findOrCreateProduct(name, unitWord || 'шт');
+      const baseAmount = toBaseAmount(val, unitWord, product);
+
+      if (state.stockMode === 'in') {
+        product.stock += baseAmount;
+        showToast(`Внесено: ${product.name} +${formatAmount(baseAmount, product.unit)}`);
+      } else {
+        product.stock = Math.max(0, product.stock - baseAmount);
+        showToast(`Списано: ${product.name} −${formatAmount(baseAmount, product.unit)}`, 'info');
+      }
+
+      nameInput.value = '';
+      amountInput.value = '';
+      saveState();
+      renderAll();
+    }
+
+    function quickAdjustStock(id, delta) {
+      const prod = state.products.find(p => p.id === id);
+      if (!prod) return;
+      let step = 1;
+      if (prod.unit === 'мл') step = prod.name.includes('масло растительное') ? 500 : 1000;
+      else if (prod.unit === 'г') step = 500;
+      else if (prod.name === 'яйца') step = 10;
+
+      prod.stock = Math.max(0, prod.stock + delta * step);
+      saveState();
+      renderStockList();
+      renderShoppingSection();
+    }
+
+    function clearAllStock() {
+      state.products.forEach(p => p.stock = 0);
+      saveState();
+      renderAll();
+      showToast('Весь склад списан в ноль', 'info');
+    }
+
+    function renderStockList() {
+      const showZero = document.getElementById('show-zero-stock').checked;
+      const query = document.getElementById('stock-search').value.trim().toLowerCase();
+      const datalist = document.getElementById('products-datalist');
+
+      datalist.innerHTML = state.products
+        .slice()
+        .sort((a, b) => a.name.localeCompare(b.name))
+        .map(p => `<option value="${p.name}">`)
+        .join('');
+
+      const filtered = state.products
+        .filter(p => (showZero || p.stock > 0.0001) && (!query || p.name.toLowerCase().includes(query)))
+        .sort((a, b) => a.name.localeCompare(b.name));
+
+      const nonZeroCount = state.products.filter(p => p.stock > 0.0001).length;
+      document.getElementById('stock-count-label').textContent = `В наличии позиций: ${nonZeroCount} из ${state.products.length}`;
+
+      const container = document.getElementById('stock-items-container');
+      if (filtered.length === 0) {
+        container.innerHTML = `<p class="text-xs text-gray-400 py-4 text-center">Нет продуктов по заданному фильтру</p>`;
+        return;
+      }
+
+      container.innerHTML = filtered.map(p => {
+        const rule = roundingBadgeText(p.rounding, p.name);
+        return `<div class="py-2.5 flex items-center justify-between gap-2">
+          <div>
+            <div class="font-medium text-sm flex items-center gap-1.5">
+              <span>${p.name}</span>
+              ${rule ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-gray-100 dark:bg-zinc-800 text-gray-400">${rule}</span>` : ''}
+            </div>
+            <div class="text-xs font-semibold ${p.stock > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-gray-400'}">
+              ${formatAmount(p.stock, p.unit)}
+            </div>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button onclick="quickAdjustStock(${p.id}, -1)" class="w-8 h-8 rounded-lg bg-gray-100 dark:bg-zinc-800 font-bold text-sm hover:bg-rose-100 dark:hover:bg-rose-900/40 transition">−</button>
+            <button onclick="quickAdjustStock(${p.id}, 1)" class="w-8 h-8 rounded-lg bg-gray-100 dark:bg-zinc-800 font-bold text-sm hover:bg-emerald-100 dark:hover:bg-emerald-900/40 transition">+</button>
+          </div>
+        </div>`;
+      }).join('');
+    }
+
+    // =========================================================================
+    // Логика Вкладки 3: 🎮 Игры и рецепты
+    // =========================================================================
+    function toggleNewGameForm() {
+      document.getElementById('new-game-form').classList.toggle('hidden');
+    }
+
+    function saveNewGame() {
+      const gameName = document.getElementById('new-game-name').value.trim();
+      const dishName = document.getElementById('new-dish-name').value.trim();
+      const bracket = document.getElementById('new-dish-bracket').value;
+      const recipeText = document.getElementById('new-dish-recipe').value.trim();
+
+      if (!gameName || !dishName || !recipeText) {
+        showToast('Заполните все поля новой игры', 'error');
+        return;
+      }
+
+      const lineRe = /^\s*(.+?)\s*[—–\-:]?\s*(\d+(?:[.,]\d+)?)\s*([a-zA-Zа-яА-ЯёЁ.]*)\s*$/;
+      const parsedRecipe = [];
+
+      for (const rawLine of recipeText.splitlines ? recipeText.splitlines() : recipeText.split('\n')) {
+        const line = rawLine.trim();
+        if (!line) continue;
+        const m = line.match(lineRe);
+        if (!m) {
+          showToast(`Ошибка формата в строке: "${line}"`, 'error');
+          return;
+        }
+        const pName = m[1].trim().toLowerCase();
+        const val = parseFloat(m[2].replace(',', '.'));
+        const unit = m[3].toLowerCase().replace(/\.$/, '') || null;
+        const prod = findOrCreateProduct(pName, unit || 'шт');
+        const baseVal = toBaseAmount(val, unit, prod);
+        parsedRecipe.push({ name: prod.name, amount: baseVal });
+      }
+
+      let game = state.games.find(g => g.name.toLowerCase() === gameName.toLowerCase());
+      if (!game) {
+        game = { id: Date.now(), name: gameName, small: [], large: [] };
+        state.games.push(game);
+      }
+
+      const dishObj = { name: dishName, recipe: parsedRecipe };
+      if (bracket === 'small' || bracket === 'both') game.small.push(dishObj);
+      if (bracket === 'large' || bracket === 'both') game.large.push(dishObj);
+
+      saveState();
+      document.getElementById('new-game-name').value = '';
+      document.getElementById('new-dish-name').value = '';
+      document.getElementById('new-dish-recipe').value = '';
+      toggleNewGameForm();
+      renderAll();
+      showToast(`Игра «${gameName}» сохранена!`);
+    }
+
+    function renderGamesList() {
+      const container = document.getElementById('games-recipes-list');
+      container.innerHTML = state.games.map(g => {
+        const renderBracketDishes = (dishes) => dishes.map(d => {
+          const ingr = d.recipe.map(r => {
+            const prod = findOrCreateProduct(r.name);
+            return `${r.name} (${formatAmount(r.amount, prod.unit)}${r.per_person ? '/чел' : ''})`;
+          }).join(', ');
+          return `<div class="text-xs py-1">
+            <span class="font-semibold text-gray-800 dark:text-zinc-200">• ${d.name}:</span>
+            <span class="text-gray-500 dark:text-zinc-400">${ingr}</span>
+          </div>`;
+        }).join('');
+
+        return `<details class="group rounded-xl bg-gray-50 dark:bg-zinc-800/70 border border-gray-200/60 dark:border-zinc-700/60 overflow-hidden">
+          <summary class="px-3.5 py-3 font-bold text-sm cursor-pointer flex items-center justify-between list-none">
+            <span>🎲 ${g.name}</span>
+            <span class="text-xs text-gray-400 group-open:rotate-180 transition-transform">▼</span>
+          </summary>
+          <div class="px-3.5 pb-3 pt-1 border-t border-gray-200/50 dark:border-zinc-700/50 space-y-2.5">
+            <div>
+              <div class="text-[11px] font-bold uppercase text-emerald-600 dark:text-emerald-400 mb-0.5">Вилка 1: до 14 человек</div>
+              ${renderBracketDishes(g.small)}
+            </div>
+            <div>
+              <div class="text-[11px] font-bold uppercase text-amber-600 dark:text-amber-400 mb-0.5">Вилка 2: 15–20 (и свыше 20)</div>
+              ${renderBracketDishes(g.large)}
+            </div>
+          </div>
+        </details>`;
+      }).join('');
+    }
+
+    // =========================================================================
+    // Инициализация рендера
+    // =========================================================================
+    function renderAll() {
+      renderEventGamePills();
+      updatePeopleButtonsUI();
+      renderShoppingSection();
+      renderStockList();
+      renderGamesList();
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      renderAll();
+    });
+  </script>
+</body>
+</html>
